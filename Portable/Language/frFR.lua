@@ -154,3 +154,7 @@ L["Left-Click: %s"] = "Clic gauche : %s"
 L["Right-Click: %s"] = "Clic droit : %s"
 L["Adjust the size of the portal icons on the World Map."] = "Ajuste la taille des icônes de portails sur la carte du monde."
 L["Show Map Pins"] = "Afficher les marqueurs sur la carte"
+
+L["Window width"] = "Largeur de la fenêtre"
+L["Set the preferred width of the Portable window. You can also drag the resize grip in the bottom-right corner."] = "Définit la largeur préférée de la fenêtre Portable. Vous pouvez aussi faire glisser la poignée de redimensionnement dans le coin inférieur droit."
+L["Drag to resize Portable"] = "Faites glisser pour redimensionner Portable"

@@ -6,13 +6,14 @@ PortablePins.CITIES = {
     { city = "Darnassus",        x = 0.19, y = 0.13, mapID = 89,   teleport = 3565,   portal = 11419 },
     { city = "Exodar",           x = 0.08, y = 0.18, mapID = 103,  teleport = 32271,  portal = 32266 },
     { city = "Theramore",        x = 0.62, y = 0.64, mapID = 70,   teleport = 49359,  portal = 49360 },
-    { city = "Shattrath",        x = 0.46, y = 0.42, mapID = 111,  teleport = 33690,  portal = 33691 },
+    { city = "Shattrath",        x = 0.46, y = 0.42, mapID = 111,  teleport = 33690,  portal = 33691, faction = "Alliance" },
+    { city = "Shattrath",        x = 0.46, y = 0.42, mapID = 111,  teleport = 35715,  portal = 35717, faction = "Horde" },
     { city = "Dalaran",          x = 0.49, y = 0.26, mapID = 125,  teleport = 53140,  portal = 53142 },
 
     { city = "Tol Barad",        x = 0.46, y = 0.49, mapID = 241,  teleport = 88342,  portal = 88345, faction = "Alliance" },
-    { city = "Tol Barad (Horde)",x = 0.46, y = 0.49, mapID = 241,  teleport = 88344,  portal = 88345, faction = "Horde" },
+    { city = "Tol Barad (Horde)",x = 0.46, y = 0.49, mapID = 241,  teleport = 88344,  portal = 88346, faction = "Horde" },
 
-    { city = "Pandaria",         x = 0.64, y = 0.26, mapID = 390,  teleport = 132621, portal = 132627, faction = "Alliance" },
+    { city = "Pandaria",         x = 0.64, y = 0.26, mapID = 390,  teleport = 132621, portal = 132620, faction = "Alliance" },
     { city = "Pandaria (Horde)", x = 0.64, y = 0.26, mapID = 390,  teleport = 132627, portal = 132626, faction = "Horde" },
 
     { city = "Stormshield",      x = 0.55, y = 0.32, mapID = 588,  teleport = 176248, portal = 176246 },
@@ -28,10 +29,10 @@ PortablePins.CITIES = {
     { city = "Thunder Bluff",    x = 0.16, y = 0.56, mapID = 947,  teleport = 3566,   portal = 11420 },
     { city = "Orgrimmar",        x = 0.22, y = 0.51, mapID = 947,  teleport = 3567,   portal = 11417 },
     { city = "Stonard",          x = 0.90, y = 0.68, mapID = 947,  teleport = 49358,  portal = 49361 },
-    { city = "Warspear",         x = 0.72, y = 0.39, mapID = 572,  teleport = 176242, portal = 176274 },
+    { city = "Warspear",         x = 0.72, y = 0.39, mapID = 572,  teleport = 176242, portal = 176244 },
     { city = "Dazar'alor",       x = 0.58, y = 0.62, mapID = 875,  teleport = 281404, portal = 281402 },
     { city = "Old Silvermoon",   x = 0.92, y = 0.31, mapID = 947,  teleport = 32272,  portal = 32267 },
-	{ city = "Silvermoon",  	 x = 45.35, y = 70.14, mapID = 2393,  teleport = 1259190,  portal = 1259194 },
+	{ city = "Silvermoon",       x = 0.4535, y = 0.7014, mapID = 2393, teleport = 1259190, portal = 1259194 },
 }
 
 PortablePins.MAP_OVERRIDES = {

@@ -1,338 +1,369 @@
 local myName, me = ...
 local L = me.L
 
-
-local itemSize = 18
-local textFont = "Arial Narrow"
-
-local itemHeight = 0	-- this is a placeholder, the code will change this value
-local listFaction = ""	-- are we editing the alliance or the horde?
-local order = {}		-- holds the list order we are editing
+local listFaction = ""
+local order = {}
 local spells = nil
+local draggingIndex = nil
+local hoverIndex = nil
+local ROW_H = 42
+local ROW_GAP = 5
+local LIST_TOP_PAD = 10
+local REORDER_HEADER_H = 78
+local REORDER_CONTENT_GAP = 10
+local REORDER_FOOTER_H = 40
 
-local draggingIndex = nil	-- which list row is currently being dragged
-local hoverIndex = nil		-- which row we are hovering while dragging
-
-
-local function SetRowBorder(row, r, g, b, a)
-	-- Use an inner border frame so the highlight isn't clipped by the ScrollFrame.
-	if row and row.dragBorder then
-		row.dragBorder:SetBackdropBorderColor(r, g, b, a)
-		if a and a > 0 then row.dragBorder:Show() else row.dragBorder:Hide() end
-	elseif row and row.SetBackdropBorderColor then
-		-- no-op: row itself has no border
-		if a and a > 0 then
-			row:SetBackdropBorderColor(r, g, b, a)
-		else
-			row:SetBackdropBorderColor(0, 0, 0, 0)
-		end
-	end
+local function SortableCount()
+    if me.GetMageDestinationCount then
+        return me:GetMageDestinationCount()
+    end
+    return me.MAX_DESTINATIONS or math.max(0, (me.MAX_BUTTONS or 19) - 1)
 end
-		-- Pointer to the aSpell or hSpell table depending if order alliance or horde spell order
+
+local function HearthstoneIndex()
+    return me.HEARTHSTONE_INDEX or me.MAX_BUTTONS or 19
+end
+
+local function M()
+    return me.ModernUI
+end
+
+local function SetRowState(row, state)
+    local ui = M()
+    if not ui or not row then return end
+    local C = ui.Colors
+    if state == "drag" then
+        ui.SetPanelBackground(row, 0.075, 0.115, 0.105, 0.98)
+        ui.SetPanelBorder(row, 0.23, 0.85, 0.55, 1)
+    elseif state == "drop" then
+        ui.SetPanelBackground(row, 0.12, 0.105, 0.055, 0.98)
+        ui.SetPanelBorder(row, 0.98, 0.74, 0.18, 1)
+    elseif state == "hover" then
+        ui.SetPanelBackground(row, unpack(C.panelHover))
+        ui.SetPanelBorder(row, unpack(C.accent))
+    else
+        ui.SetPanelBackground(row, unpack(C.panel))
+        ui.SetPanelBorder(row, 0.14, 0.17, 0.23, 1)
+    end
+end
 
 function me:ShowReorderUI(mode)
-	if (me.rui) and (me.rui:IsVisible()) then return end	-- Don't start if we're already running
-	
-	wipe(order)
-	spells = nil
-	
-	if (mode == "alliance") then	-- Alliance
-		for n = 1, me.MAX_BUTTONS do
-			order[n] = me.db.profile.allianceSpellOrder[n]
-		end
-		spells = me.aSpell
-	elseif (mode == "horde") then	-- Horde
-		for n = 1, me.MAX_BUTTONS do
-			order[n] = me.db.profile.hordeSpellOrder[n]
-		end
-		spells = me.hSpell
-	else
-		me:print("error", L["Invalid Order List Faction Mode in ShowReorderUI"])
-		return
-	end
-	
-	listFaction = mode
-	if (not me.rui) then me:CreateUI_Reorder() end
-	me:UpdateUI_Reorder()
-	me.rui:Show()
-end
+    if me.rui and me.rui:IsVisible() then return end
 
+    wipe(order)
+    spells = nil
+
+    local sourceOrder
+    if mode == "alliance" then
+        sourceOrder = me.db.profile.allianceSpellOrder
+        spells = me.aSpell
+    elseif mode == "horde" then
+        sourceOrder = me.db.profile.hordeSpellOrder
+        spells = me.hSpell
+    else
+        me:print("error", L["Invalid Order List Faction Mode in ShowReorderUI"])
+        return
+    end
+
+    -- Only mage destinations belong in the sorting window. The Hearthstone is
+    -- a fixed footer utility and therefore intentionally excluded.
+    local hsIndex = HearthstoneIndex()
+    for _, dataIndex in ipairs(sourceOrder or {}) do
+        if dataIndex ~= hsIndex and #order < SortableCount() then
+            order[#order + 1] = dataIndex
+        end
+    end
+
+    listFaction = mode
+    if not me.rui then me:CreateUI_Reorder() end
+    me:UpdateUI_Reorder()
+    me.rui:Show()
+end
 
 function me:Apply_Reorder()
-	if (listFaction == "alliance") then
-		for n = 1, me.MAX_BUTTONS do
-			me.db.profile.allianceSpellOrder[n] = order[n]
-		end
-	elseif (listFaction == "horde") then
-		for n = 1, me.MAX_BUTTONS do
-			me.db.profile.hordeSpellOrder[n] = order[n]
-		end
-	else
-		me:print("error", L["Invalid Order List Faction Mode in Apply_Reorder"])
-		return
-	end
-	me:UpdateOptions()
-	me:UpdateUI_ButtonActions()
+    local count = SortableCount()
+    local hsIndex = HearthstoneIndex()
+    if listFaction == "alliance" then
+        for n = 1, count do me.db.profile.allianceSpellOrder[n] = order[n] end
+        me.db.profile.allianceSpellOrder[count + 1] = hsIndex
+    elseif listFaction == "horde" then
+        for n = 1, count do me.db.profile.hordeSpellOrder[n] = order[n] end
+        me.db.profile.hordeSpellOrder[count + 1] = hsIndex
+    else
+        me:print("error", L["Invalid Order List Faction Mode in Apply_Reorder"])
+        return
+    end
+    me:UpdateOptions()
+    me:UpdateUI_ButtonActions()
 end
 
+local function CreateBottomButton(parent, name, text, width)
+    local ui = M()
+    local btn = ui.CreateTextButton(parent, name, text, width)
+    btn:SetHeight(30)
+    return btn
+end
 
 function me:CreateUI_Reorder()
-	local pad = 6
-	local buttonRowH = 34 -- space reserved for buttons at the bottom
-	local frameW, frameH = 360, 430
+    local ui = M()
+    if not ui then return end
+    local C = ui.Colors
+    local pad = 18
 
-	me.rui = CreateFrame("Frame", myName.."ReorderUI", UIParent, "BackdropTemplate")
-	me.rui:Hide()
-	me.rui:EnableMouse(true)
-	me.rui:SetMovable(true)
-	me.rui:SetClampedToScreen(true)
-	me.rui:SetFrameStrata("FULLSCREEN") -- Keep us above the main Portable frame (we're not really full screen)
-	me.rui:SetSize(frameW, frameH)
-	me.rui:ClearAllPoints()
-	me.rui:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-	me.rui:SetScript("OnMouseDown", function(self, button) self:StartMoving() end)
-	me.rui:SetScript("OnMouseUp", function(self, button) self:StopMovingOrSizing() end)
-	me.rui:SetScript("OnHide", function(self) self:StopMovingOrSizing() end)
-	me:SetFrameStyle(me.rui)
+    -- Modal shade keeps the order window visually separate from the main travel hub.
+    me.ruiShade = CreateFrame("Button", myName.."ReorderShade", UIParent)
+    me.ruiShade:Hide()
+    me.ruiShade:EnableMouse(true)
+    me.ruiShade:SetFrameStrata("FULLSCREEN_DIALOG")
+    me.ruiShade:SetFrameLevel(180)
+    me.ruiShade.bg = me.ruiShade:CreateTexture(nil, "BACKGROUND")
+    me.ruiShade.bg:SetAllPoints()
+    me.ruiShade.bg:SetColorTexture(0, 0, 0, 0.48)
 
-	-- Info text
-	me:MakeText(me.rui, "info", 12, L["Drag and Drop a List Item to Reorder the Spells."])
-	me.rui.info:SetJustifyH("CENTER")
-	me.rui.info:SetPoint("TOPLEFT", me.rui, "TOPLEFT", pad, -pad)
-	me.rui.info:SetPoint("TOPRIGHT", me.rui, "TOPRIGHT", -pad, -pad)
+    me.rui = CreateFrame("Frame", myName.."ReorderUI", UIParent, "BackdropTemplate")
+    me.rui:Hide()
+    me.rui:EnableMouse(true)
+    me.rui:SetMovable(true)
+    me.rui:SetClampedToScreen(true)
+    me.rui:SetToplevel(true)
+    me.rui:SetFrameStrata("FULLSCREEN_DIALOG")
+    me.rui:SetFrameLevel(200)
+    me.rui:SetSize(560, 620)
+    me.rui:SetPoint("CENTER")
+    ui.SetBackdrop(me.rui, C.bg, { 0.28, 0.31, 0.40, 1 }, 2, 15)
 
-	-- Container (frame area that holds the scrolling list)
-	me.rui.container = CreateFrame("Frame", myName.."ReorderUIContainer", me.rui, "BackdropTemplate")
-	me.rui.container:SetPoint("TOPLEFT", me.rui, "TOPLEFT", pad, -32)
-	me.rui.container:SetPoint("BOTTOMRIGHT", me.rui, "BOTTOMRIGHT", -pad, pad + buttonRowH)
-	me:SetFrameStyle(me.rui.container)
+    -- Do not use a solid oversized shadow frame here. It extended 10 pixels
+    -- below the dialog and looked like unused space under the bottom controls.
 
-	-- ScrollFrame inside container
-	local sbw = 16
-	me.rui.scrollFrame = CreateFrame("ScrollFrame", myName.."ReorderUIScroll", me.rui.container, "UIPanelScrollFrameTemplate")
-	me.rui.scrollFrame:SetPoint("TOPLEFT", me.rui.container, "TOPLEFT", pad, -pad)
-	me.rui.scrollFrame:SetPoint("BOTTOMRIGHT", me.rui.container, "BOTTOMRIGHT", -(pad + sbw + 2), pad)
+    me.rui.accent = me.rui:CreateTexture(nil, "ARTWORK")
+    me.rui.accent:SetColorTexture(unpack(C.accent))
+    me.rui.accent:SetPoint("TOPLEFT", 16, -1)
+    me.rui.accent:SetPoint("TOPRIGHT", -16, -1)
+    me.rui.accent:SetHeight(2)
 
-	-- Put scrollbar INSIDE the container.
-	-- NOTE: UIPanelScrollFrameTemplate scrollbar includes up/down buttons, so
-	-- we need extra top/bottom inset, otherwise it will look "too high/too low".
-	local sb = _G[me.rui.scrollFrame:GetName().."ScrollBar"]
-	if sb then
-		sb:ClearAllPoints()
-		local btnInset = 18 -- roughly the height of the scroll up/down buttons
-		sb:SetPoint("TOPRIGHT", me.rui.container, "TOPRIGHT", -(pad + 4), -(pad + btnInset))
-		sb:SetPoint("BOTTOMRIGHT", me.rui.container, "BOTTOMRIGHT", -(pad + 4), (pad + btnInset))
-	end
+    me.rui.headerArea = CreateFrame("Frame", nil, me.rui)
+    me.rui.headerArea:SetPoint("TOPLEFT", me.rui, "TOPLEFT", 0, 0)
+    me.rui.headerArea:SetPoint("TOPRIGHT", me.rui, "TOPRIGHT", 0, 0)
+    me.rui.headerArea:SetHeight(REORDER_HEADER_H)
+    me.rui.headerArea:SetFrameLevel(me.rui:GetFrameLevel() + 12)
 
-	-- Scroll child (content)
-	me.rui.scrollChild = CreateFrame("Frame", myName.."ReorderUIScrollChild", me.rui.scrollFrame)
-	me.rui.scrollChild:SetPoint("TOPLEFT", me.rui.scrollFrame, "TOPLEFT", 0, 0)
-	me.rui.scrollChild:SetPoint("TOPRIGHT", me.rui.scrollFrame, "TOPRIGHT", 0, 0)
-	me.rui.scrollFrame:SetScrollChild(me.rui.scrollChild)
+    me.rui.title = me.rui.headerArea:CreateFontString(nil, "OVERLAY")
+    me.rui.title:SetPoint("TOPLEFT", me.rui.headerArea, "TOPLEFT", pad, -18)
+    ui.ApplyFont(me.rui.title, 21, "")
+    me.rui.title:SetTextColor(unpack(C.text))
+    me.rui.title:SetText(L["Destination Order"])
 
-	-- Mouse wheel scrolling (clamped)
-	me.rui.scrollFrame:EnableMouseWheel(true)
-	me.rui.scrollFrame:SetScript("OnMouseWheel", function(self, delta)
-		local step = 24
-		local child = me.rui.scrollChild
-		local maxScroll = 0
-		if child and child.GetHeight then
-			maxScroll = math.max(0, child:GetHeight() - self:GetHeight())
-		end
-		local cur = self:GetVerticalScroll() or 0
-		local new = cur - (delta * step)
-		if new < 0 then new = 0 end
-		if new > maxScroll then new = maxScroll end
-		self:SetVerticalScroll(new)
-	end)
--- List rows (fixed-position buttons; "drag" without moving frames to avoid buggy StartMoving taint/overlaps)
-me.rui.list = {}
-for n = 1, me.MAX_BUTTONS do
-	local li = CreateFrame("Button", myName.."ReorderUIList"..tostring(n), me.rui.scrollChild, "BackdropTemplate")
-	me.rui.list[n] = li
-	li:SetID(n)
-	li:EnableMouse(true)
-	li:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
-	li:SetSize(300, 34)
+    me.rui.info = me.rui.headerArea:CreateFontString(nil, "OVERLAY")
+    me.rui.info:SetPoint("TOPLEFT", me.rui.title, "BOTTOMLEFT", 0, -7)
+    me.rui.info:SetPoint("TOPRIGHT", me.rui.headerArea, "TOPRIGHT", -pad, -44)
+    ui.ApplyFont(me.rui.info, 11, "")
+    me.rui.info:SetTextColor(unpack(C.subtext))
+    me.rui.info:SetText(L["Drag and Drop a List Item to Reorder the Spells."])
 
-	-- Style: rows should NOT have a default border (we draw our own drag/hover border)
-	li:SetBackdrop({ bgFile = "Interface\\ChatFrame\\ChatFrameBackground" })
-	li:SetBackdropColor(0, 0, 0, 0.10)
+    me.rui.close = CreateBottomButton(me.rui.headerArea, myName.."ReorderClose", "X", 34)
+    me.rui.close:SetPoint("TOPRIGHT", me.rui.headerArea, "TOPRIGHT", -pad, -16)
+    me.rui.close:SetScript("OnClick", function() me.rui:Hide() end)
 
-	-- Inner highlight border (drawn inside the row so it won't be clipped)
-	li.dragBorder = CreateFrame("Frame", nil, li, "BackdropTemplate")
-	li.dragBorder:SetPoint("TOPLEFT", li, "TOPLEFT", 1, -1)
-	li.dragBorder:SetPoint("BOTTOMRIGHT", li, "BOTTOMRIGHT", -1, 1)
-	li.dragBorder:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-	li.dragBorder:Hide()
-	-- Make sure the base row has no visible border.
-	if li.SetBackdropBorderColor then li:SetBackdropBorderColor(0, 0, 0, 0) end
+    me.rui.container = CreateFrame("Frame", myName.."ReorderUIContainer", me.rui, "BackdropTemplate")
+    me.rui.container:SetPoint("TOPLEFT", me.rui, "TOPLEFT", pad, -(REORDER_HEADER_H + REORDER_CONTENT_GAP))
+    me.rui.container:SetPoint("BOTTOMRIGHT", me.rui, "BOTTOMRIGHT", -pad, REORDER_FOOTER_H)
+    ui.SetBackdrop(me.rui.container, { 0.045, 0.055, 0.078, 0.96 }, { 0.13, 0.15, 0.21, 1 }, 1, 11)
 
-	SetRowBorder(li, 1, 1, 1, 0)
-	if (n % 2 == 0) then
-		-- subtle alternate shading (keep alpha low so it matches most frame styles)
-		if li.SetBackdropColor then li:SetBackdropColor(0, 0, 0, 0.15) end
-	else
-		if li.SetBackdropColor then li:SetBackdropColor(0, 0, 0, 0.05) end
-	end
+    me.rui.scrollFrame = CreateFrame("ScrollFrame", myName.."ReorderUIScroll", me.rui.container, "UIPanelScrollFrameTemplate")
+    me.rui.scrollFrame:SetPoint("TOPLEFT", me.rui.container, "TOPLEFT", 10, -10)
+    me.rui.scrollFrame:SetPoint("BOTTOMRIGHT", me.rui.container, "BOTTOMRIGHT", -28, 10)
 
-	-- Text
-	me:MakeText(li, "text", itemSize)
-	li.text:SetFont("Fonts\\ARIALN.TTF", 16, "")
-		if (not draggingIndex) or (draggingIndex ~= n) then
-			SetRowBorder(li, 1, 1, 1, 0)
-		end
-	li.text:SetJustifyV("MIDDLE")
-	li.text:SetJustifyH("LEFT")
-	li.text:SetPoint("LEFT", li, "LEFT", 10, 0)
-	li.text:SetPoint("RIGHT", li, "RIGHT", -10, 0)
+    local sb = me.rui.scrollFrame.ScrollBar or _G[me.rui.scrollFrame:GetName().."ScrollBar"]
+    if sb then
+        sb:ClearAllPoints()
+        sb:SetPoint("TOPRIGHT", me.rui.container, "TOPRIGHT", -8, -16)
+        sb:SetPoint("BOTTOMRIGHT", me.rui.container, "BOTTOMRIGHT", -8, 16)
+        sb:SetWidth(10)
+        local thumb = sb:GetThumbTexture()
+        for _, region in ipairs({ sb:GetRegions() }) do
+            if region ~= thumb and region.SetAlpha then region:SetAlpha(0) end
+        end
+        local up = sb.ScrollUpButton or _G[sb:GetName().."ScrollUpButton"]
+        local down = sb.ScrollDownButton or _G[sb:GetName().."ScrollDownButton"]
+        if up then up:Hide() end
+        if down then down:Hide() end
+        if thumb then
+            thumb:SetTexture("Interface\\Buttons\\WHITE8X8")
+            thumb:SetVertexColor(0.48, 0.53, 0.65, 0.85)
+            thumb:SetWidth(6)
+        end
+    end
 
--- Hover highlight
-li:SetScript("OnEnter", function(self)
-	if draggingIndex and draggingIndex ~= self:GetID() then
-		hoverIndex = self:GetID()
-		-- Ziel beim Drag = GELB
-		SetRowBorder(self, 1, 0.82, 0, 1)
-	else
-		-- normal hover = leicht gelblich
-		SetRowBorder(self, 1, 0.82, 0, 0.45)
-	end
-end)
-li:SetScript("OnLeave", function(self)
-	-- Drag-row bleibt grün, alle anderen aus
-	if draggingIndex and draggingIndex == self:GetID() then return end
-	-- Wenn wir eine hover row verlassen während drag: border aus
-	if hoverIndex and hoverIndex == self:GetID() then hoverIndex = nil end
-	SetRowBorder(self, 1, 1, 1, 0)
-end)
+    me.rui.scrollChild = CreateFrame("Frame", myName.."ReorderUIScrollChild", me.rui.scrollFrame)
+    me.rui.scrollChild:SetPoint("TOPLEFT")
+    me.rui.scrollChild:SetPoint("TOPRIGHT")
+    me.rui.scrollFrame:SetScrollChild(me.rui.scrollChild)
 
--- "Drag" start (no StartMoving!)
-li:SetScript("OnMouseDown", function(self, button)
-	if button ~= "LeftButton" then return end
-	draggingIndex = self:GetID()
-	hoverIndex = nil
-	-- gezogene Row = GRÜN
-	SetRowBorder(self, 0, 1, 0, 1)
-end)
+    me.rui.scrollFrame:EnableMouseWheel(true)
+    me.rui.scrollFrame:SetScript("OnMouseWheel", function(self, delta)
+        local maxScroll = math.max(0, (me.rui.scrollChild:GetHeight() or 0) - self:GetHeight())
+        local nextScroll = math.max(0, math.min(maxScroll, (self:GetVerticalScroll() or 0) - delta * 44))
+        self:SetVerticalScroll(nextScroll)
+    end)
 
-	-- Drop / finish
-	li:SetScript("OnMouseUp", function(self, button)
-		if button ~= "LeftButton" then return end
-		if not draggingIndex then return end
+    me.rui.list = {}
+    local sortableCount = SortableCount()
+    for n = 1, sortableCount do
+        local row = CreateFrame("Button", myName.."ReorderUIList"..n, me.rui.scrollChild, "BackdropTemplate")
+        me.rui.list[n] = row
+        row:SetID(n)
+        row:SetHeight(ROW_H)
+        row:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
+        ui.SetBackdrop(row, C.panel, { 0.14, 0.17, 0.23, 1 }, 1, 9)
 
-		-- Find which row we are dropping onto (prefer hoverIndex, fallback to mouseover scan)
-		local over = hoverIndex
-		if not over then
-			for i = 1, me.MAX_BUTTONS do
-				if me.rui.list[i]:IsMouseOver() then
-					over = i
-					break
-				end
-			end
-		end
+        row.num = CreateFrame("Frame", nil, row, "BackdropTemplate")
+        row.num:SetSize(28, 28)
+        row.num:SetPoint("LEFT", row, "LEFT", 8, 0)
+        ui.SetBackdrop(row.num, { 0.04, 0.05, 0.075, 1 }, { 0.20, 0.23, 0.31, 1 }, 1, 8)
+        row.num.text = row.num:CreateFontString(nil, "OVERLAY")
+        row.num.text:SetPoint("CENTER")
+        ui.ApplyFont(row.num.text, 11, "")
+        row.num.text:SetTextColor(unpack(C.subtext))
+        row.num.text:SetText(n)
 
-		local from = draggingIndex
-		draggingIndex = nil
-		hoverIndex = nil
+        row.iconBg = CreateFrame("Frame", nil, row, "BackdropTemplate")
+        row.iconBg:SetSize(30, 30)
+        row.iconBg:SetPoint("LEFT", row.num, "RIGHT", 8, 0)
+        ui.SetBackdrop(row.iconBg, { 0.03, 0.04, 0.06, 1 }, { 0.18, 0.21, 0.28, 1 }, 1, 8)
+        row.icon = row.iconBg:CreateTexture(nil, "ARTWORK")
+        row.icon:SetPoint("TOPLEFT", 3, -3)
+        row.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+        row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
-		-- Reset border colors
-		for i = 1, me.MAX_BUTTONS do
-			local row = me.rui.list[i]
-			if row and row.SetBackdropBorderColor then
-				SetRowBorder(row, 1, 1, 1, 0)
-			end
-		end
+        row.text = row:CreateFontString(nil, "OVERLAY")
+        row.text:SetPoint("LEFT", row.iconBg, "RIGHT", 10, 0)
+        row.text:SetPoint("RIGHT", row, "RIGHT", -14, 0)
+        ui.ApplyFont(row.text, 12, "")
+        row.text:SetTextColor(unpack(C.text))
+        row.text:SetJustifyH("LEFT")
 
-		if over and over ~= from then
-			me:Do_ReorderList(from, over)
-		end
-	end)
+        row:SetScript("OnEnter", function(self)
+            if draggingIndex and draggingIndex ~= self:GetID() then
+                hoverIndex = self:GetID()
+                SetRowState(self, "drop")
+            elseif draggingIndex ~= self:GetID() then
+                SetRowState(self, "hover")
+            end
+        end)
+        row:SetScript("OnLeave", function(self)
+            if draggingIndex == self:GetID() then return end
+            if hoverIndex == self:GetID() then hoverIndex = nil end
+            SetRowState(self, "normal")
+        end)
+        row:SetScript("OnMouseDown", function(self, button)
+            if button ~= "LeftButton" then return end
+            draggingIndex = self:GetID()
+            hoverIndex = nil
+            SetRowState(self, "drag")
+        end)
+        row:SetScript("OnMouseUp", function(self, button)
+            if button ~= "LeftButton" or not draggingIndex then return end
+            local over = hoverIndex
+            if not over then
+                for i = 1, SortableCount() do
+                    if me.rui.list[i]:IsMouseOver() then over = i break end
+                end
+            end
+            local from = draggingIndex
+            draggingIndex, hoverIndex = nil, nil
+            for i = 1, SortableCount() do SetRowState(me.rui.list[i], "normal") end
+            if over and over ~= from then me:Do_ReorderList(from, over) end
+        end)
+    end
+
+    me.rui.okay = CreateBottomButton(me.rui, myName.."ReorderOkay", L["Okay"], 92)
+    me.rui.apply = CreateBottomButton(me.rui, myName.."ReorderApply", L["Apply"], 92)
+    me.rui.cancel = CreateBottomButton(me.rui, myName.."ReorderCancel", L["Cancel"], 92)
+    me.rui.okay:SetPoint("BOTTOMLEFT", me.rui, "BOTTOMLEFT", pad, 5)
+    me.rui.apply:SetPoint("LEFT", me.rui.okay, "RIGHT", 8, 0)
+    me.rui.cancel:SetPoint("BOTTOMRIGHT", me.rui, "BOTTOMRIGHT", -pad, 5)
+
+    me.rui.okay:SetScript("OnClick", function()
+        me:Apply_Reorder(); me:Apply_Reorder()
+        me.db.profile.learnOrder = false
+        me.rui:Hide()
+    end)
+    me.rui.apply:SetScript("OnClick", function()
+        me:Apply_Reorder(); me:Apply_Reorder()
+        me.db.profile.learnOrder = false
+    end)
+    me.rui.cancel:SetScript("OnClick", function() me.rui:Hide() end)
+
+    me.rui.dragArea = CreateFrame("Frame", nil, me.rui)
+    me.rui.dragArea:SetPoint("TOPLEFT", me.rui, "TOPLEFT", 8, -6)
+    me.rui.dragArea:SetPoint("TOPRIGHT", me.rui, "TOPRIGHT", -52, -6)
+    me.rui.dragArea:SetHeight(REORDER_HEADER_H - 12)
+    me.rui.dragArea:EnableMouse(true)
+    me.rui.dragArea:SetScript("OnMouseDown", function(_, button)
+        if button == "LeftButton" then me.rui:StartMoving() end
+    end)
+    me.rui.dragArea:SetScript("OnMouseUp", function() me.rui:StopMovingOrSizing() end)
+
+    me.rui:SetScript("OnShow", function(self)
+        self:ClearAllPoints()
+        if me.ui and me.ui:IsShown() then
+            self:SetPoint("CENTER", me.ui, "CENTER", 0, 0)
+            me.ruiShade:ClearAllPoints()
+            me.ruiShade:SetPoint("TOPLEFT", me.ui, "TOPLEFT", -6, 6)
+            me.ruiShade:SetPoint("BOTTOMRIGHT", me.ui, "BOTTOMRIGHT", 6, -6)
+        else
+            self:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+            me.ruiShade:ClearAllPoints()
+            me.ruiShade:SetAllPoints(UIParent)
+        end
+        me.ruiShade:Show()
+        self:Raise()
+    end)
+    me.rui:SetScript("OnHide", function(self)
+        self:StopMovingOrSizing()
+        if me.ruiShade then me.ruiShade:Hide() end
+    end)
+    me.rui.scrollFrame:SetScript("OnSizeChanged", function(self)
+        if me.rui and me.rui.scrollChild then me.rui.scrollChild:SetWidth(self:GetWidth()) end
+    end)
 end
 
-	
-	-- Buttons
-	me:MakeButton(me.rui, "okay", L["Okay"])
-	me.rui.okay:SetScript("OnClick", function()
-		me:Apply_Reorder() -- No idea why, but the 1st time of the 1st time, this fails
-		me:Apply_Reorder() -- So we call it twice
-		me.db.profile.learnOrder = false
-		me.rui:Hide()
-	end)
-
-	me:MakeButton(me.rui, "apply", L["Apply"])
-	me.rui.apply:SetScript("OnClick", function()
-		me:Apply_Reorder()
-		me:Apply_Reorder()
-		me.db.profile.learnOrder = false
-	end)
-
-	me:MakeButton(me.rui, "cancel", L["Cancel"])
-	me.rui.cancel:SetScript("OnClick", function() me.rui:Hide() end)
-
-	me.rui.okay:SetPoint("BOTTOMLEFT", me.rui, "BOTTOMLEFT", pad, pad)
-	me.rui.apply:SetPoint("BOTTOMLEFT", me.rui.okay, "BOTTOMRIGHT", pad, 0)
-	me.rui.cancel:SetPoint("BOTTOMRIGHT", me.rui, "BOTTOMRIGHT", -pad, pad)
-
-	-- Cache row height for layout
-	itemHeight = me.rui.list[1]:GetHeight()
-
-	-- Keep scroll child width in sync with the scroll frame
-	me.rui.scrollFrame:SetScript("OnSizeChanged", function(self)
-		if me.rui and me.rui.scrollChild then
-			me.rui.scrollChild:SetWidth(self:GetWidth())
-		end
-	end)
-end
 function me:UpdateUI_Reorder()
-	local pad = 6
-	local n
+    if not me.rui or not spells then return end
+    local sortableCount = SortableCount()
+    for n = 1, sortableCount do
+        local data = spells[order[n]]
+        local row = me.rui.list[n]
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", me.rui.scrollChild, "TOPLEFT", 0, -(LIST_TOP_PAD + ((n - 1) * (ROW_H + ROW_GAP))))
+        row:SetPoint("TOPRIGHT", me.rui.scrollChild, "TOPRIGHT", 0, -(LIST_TOP_PAD + ((n - 1) * (ROW_H + ROW_GAP))))
+        row.num.text:SetText(n)
+        row.text:SetText(data and data.name or "")
+        local iconID = data and (data.tid or data.pid)
+        row.icon:SetTexture((M().GetSpellIcon(iconID)) or 134400)
+        SetRowState(row, "normal")
+        row:Show()
+    end
 
-	-- Layout list items inside scrollChild
-	for n = 1, me.MAX_BUTTONS do
-		local posY = -pad - ((n - 1) * (itemHeight + 1))
-		local name = spells[order[n]].name
-
-		local li = me.rui.list[n]
-		li:ClearAllPoints()
-		li:SetPoint("TOPLEFT", me.rui.scrollChild, "TOPLEFT", 0, posY)
-		li:SetPoint("TOPRIGHT", me.rui.scrollChild, "TOPRIGHT", 0, posY)
-		li.text:SetText(name)
-		li.text:SetFont("Fonts\\ARIALN.TTF", 16, "")
-		li:Show()
-	end
-
-	-- Update scroll child size so the scroll frame knows how tall the content is
-	local totalH = (itemHeight + 1) * me.MAX_BUTTONS + pad * 2
-	me.rui.scrollChild:SetHeight(totalH)
-
-	-- Clamp scroll position so we never show empty/black space
-	local sf = me.rui.scrollFrame
-	local maxScroll = math.max(0, me.rui.scrollChild:GetHeight() - sf:GetHeight())
-	local cur = sf:GetVerticalScroll() or 0
-	if cur > maxScroll then
-		sf:SetVerticalScroll(maxScroll)
-	elseif cur < 0 then
-		sf:SetVerticalScroll(0)
-	end
+    me.rui.scrollChild:SetHeight(LIST_TOP_PAD + (sortableCount * (ROW_H + ROW_GAP)) - ROW_GAP + 4)
+    local maxScroll = math.max(0, me.rui.scrollChild:GetHeight() - me.rui.scrollFrame:GetHeight())
+    if (me.rui.scrollFrame:GetVerticalScroll() or 0) > maxScroll then
+        me.rui.scrollFrame:SetVerticalScroll(maxScroll)
+    end
 end
+
 function me:Do_ReorderList(fromIndex, toIndex)
-	-- Move the spell order entry from fromIndex to toIndex
-	if (not fromIndex) or (not toIndex) or (fromIndex == toIndex) then
-		me:UpdateUI_Reorder()
-		return
-	end
+    if not fromIndex or not toIndex or fromIndex == toIndex then
+        me:UpdateUI_Reorder()
+        return
+    end
 
-	local item = order[fromIndex]
-	if (toIndex > fromIndex) then
-		for n = fromIndex, toIndex - 1 do
-			order[n] = order[n + 1]
-		end
-	else
-		for n = fromIndex, toIndex + 1, -1 do
-			order[n] = order[n - 1]
-		end
-	end
-	order[toIndex] = item
-
-	me:UpdateUI_Reorder()
+    local item = order[fromIndex]
+    if toIndex > fromIndex then
+        for n = fromIndex, toIndex - 1 do order[n] = order[n + 1] end
+    else
+        for n = fromIndex, toIndex + 1, -1 do order[n] = order[n - 1] end
+    end
+    order[toIndex] = item
+    me:UpdateUI_Reorder()
 end

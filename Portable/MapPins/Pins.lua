@@ -18,6 +18,8 @@ end
 
 local function GetSpellIcon(spellID)
     if not spellID then return 134400 end
+    local iconID = C_Spell.GetSpellTexture(spellID)
+    if iconID then return iconID end
     local info = C_Spell.GetSpellInfo(spellID)
     return (info and info.iconID) or 134400
 end

@@ -146,3 +146,7 @@ L["Left-Click: %s"] = "ЛКМ: %s"
 L["Right-Click: %s"] = "ПКМ: %s"
 L["Adjust the size of the portal icons on the World Map."] = "Изменяет размер значков порталов на карте мира."
 L["Show Map Pins"] = "Показывать значки на карте"
+
+L["Window width"] = "Ширина окна"
+L["Set the preferred width of the Portable window. You can also drag the resize grip in the bottom-right corner."] = "Задаёт предпочтительную ширину окна Portable. Также можно перетащить маркер изменения размера в правом нижнем углу."
+L["Drag to resize Portable"] = "Перетащите, чтобы изменить ширину Portable"

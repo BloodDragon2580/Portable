@@ -1,10 +1,10 @@
 ## Interface: 120100, 120007, 120005
 ## Title: |cffd6266cPortable|r
-## Notes: Quick Access Fancy Button Frame for Mage Portal and Teleport Spells. (A big Thx at nancikennedy for the nice help.)
+## Notes: Modern mage travel hub for portals, teleports and the regular Hearthstone. Spell icons are loaded automatically from WoW.
 ## Author: BloodDragon2580
-## Version: 20.9
+## Version: 23.0
 ## SavedVariables: PortableDB, PortablePinsDB
-## OptionalDeps: LibStub, CallbackHandler-1.0, LibSharedMedia-3.0, AceGUI-3.0, AceGUI-3.0-SharedMediaWidgets, AceDB-3.0, AceDBOptions-3.0, AceConfig-3.0, AceConsole-3.0
+## OptionalDeps: LibStub, CallbackHandler-1.0, AceGUI-3.0, AceDB-3.0, AceDBOptions-3.0, AceConfig-3.0, AceConsole-3.0
 ## IconTexture: Interface\AddOns\Portable\Media\Texture\logo
 
 embeds.xml
@@ -28,4 +28,5 @@ Reorder.lua
 Broker.lua
 
 Main.lua
+ModernUI.lua
 Options.lua
