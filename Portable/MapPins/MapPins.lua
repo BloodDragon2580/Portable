@@ -10,14 +10,20 @@ local DEFAULT_PIN_SIZE = 28
 
 PortablePinsDB = PortablePinsDB or {
     coords      = {},
+    learned     = {},
     showPortals = true,
     pinSize     = DEFAULT_PIN_SIZE,
 }
 
+if type(PortablePinsDB.coords) ~= "table" then
+    PortablePinsDB.coords = {}
+end
+if type(PortablePinsDB.learned) ~= "table" then
+    PortablePinsDB.learned = {}
+end
 if PortablePinsDB.showPortals == nil then
     PortablePinsDB.showPortals = true
 end
-
 if PortablePinsDB.pinSize == nil then
     PortablePinsDB.pinSize = DEFAULT_PIN_SIZE
 end
@@ -88,15 +94,13 @@ local function TryRegister()
     slider:SetScript("OnValueChanged", function(self, value)
         value = math.floor(value + 0.5)
         PortablePinsDB.pinSize = value
-
         UpdateSliderLabel(value)
 
-        -- MapCanvas pins read size on Acquire; refresh pins so size applies immediately
         if PortablePins.Provider and PortablePins.Provider.RefreshAllData then
             PortablePins.Provider:RefreshAllData()
         end
     end)
-	
+
     -- =========================
     -- Show / Hide Map Pins Checkbox
     -- =========================
@@ -108,7 +112,6 @@ local function TryRegister()
 
     checkbox:SetScript("OnClick", function(self)
         PortablePinsDB.showPortals = self:GetChecked()
-
         if PortablePins.Provider then
             PortablePins.Provider:RefreshAllData()
         end
@@ -121,7 +124,6 @@ local function TryRegister()
         InterfaceOptions_AddCategory(panel)
     end
 
-    -- Ensure our MapCanvas pin pool is registered before the provider starts acquiring pins
     if PortablePins.EnsurePinPoolRegistered then
         PortablePins:EnsurePinPoolRegistered()
     end
@@ -130,3 +132,76 @@ local function TryRegister()
 end
 
 C_Timer.After(2, TryRegister)
+
+-- =========================
+-- AUTOMATIC TELEPORT PIN LEARNING
+-- =========================
+-- Once the player successfully casts a Mage Teleport, remember the real map
+-- and arrival position. That learned location has priority over all static
+-- hints, so map pins keep correcting themselves through future map changes.
+
+local pendingTeleportSpellID = nil
+local learnGeneration = 0
+
+local function CapturePendingTeleport(attempt, generation)
+    if generation ~= learnGeneration or not pendingTeleportSpellID then return end
+    attempt = attempt or 1
+
+    local mapID = C_Map.GetBestMapForUnit("player")
+    local position = mapID and C_Map.GetPlayerMapPosition(mapID, "player")
+    if mapID and position then
+        local x, y = position:GetXY()
+        if x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+            PortablePinsDB.learned[pendingTeleportSpellID] = {
+                mapID = mapID,
+                x = x,
+                y = y,
+                updated = GetServerTime and GetServerTime() or nil,
+            }
+            pendingTeleportSpellID = nil
+
+            if PortablePins.Provider and PortablePins.Provider.RefreshAllData then
+                PortablePins.Provider:RefreshAllData()
+            end
+            return
+        end
+    end
+
+    if attempt < 6 then
+        C_Timer.After(1, function()
+            CapturePendingTeleport(attempt + 1, generation)
+        end)
+    else
+        pendingTeleportSpellID = nil
+    end
+end
+
+local learnFrame = CreateFrame("Frame", ADDON_NAME .. "MapPinLearningFrame")
+learnFrame:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
+learnFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+learnFrame:SetScript("OnEvent", function(_, event, unitTarget, castGUID, spellID)
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if unitTarget ~= "player" then return end
+
+        local isTeleport, entry
+        if PortablePins.IsMageTeleportSpell then
+            isTeleport, entry = PortablePins:IsMageTeleportSpell(spellID)
+        end
+        if not isTeleport then return end
+
+        pendingTeleportSpellID = (entry and entry.tid) or spellID
+        learnGeneration = learnGeneration + 1
+        local generation = learnGeneration
+        C_Timer.After(1.5, function()
+            CapturePendingTeleport(1, generation)
+        end)
+        return
+    end
+
+    if event == "PLAYER_ENTERING_WORLD" and pendingTeleportSpellID then
+        local generation = learnGeneration
+        C_Timer.After(0.75, function()
+            CapturePendingTeleport(1, generation)
+        end)
+    end
+end)

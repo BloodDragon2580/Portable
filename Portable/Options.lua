@@ -8,6 +8,26 @@ local function Rebuild()
     me:UpdateUI_ButtonActions()
 end
 
+-- AceConfig normally packs multiple controls into one row when no explicit
+-- width is supplied. That clips longer localized labels (German, French,
+-- Russian, etc.). Portable deliberately uses one full-width row per setting so
+-- every supported locale remains readable.
+local function ForceFullWidthRecursive(option)
+    if type(option) ~= "table" then return end
+
+    if option.type ~= "group" and option.type ~= "header" then
+        option.width = "full"
+    elseif option.type == "group" and option.inline then
+        option.width = "full"
+    end
+
+    if type(option.args) == "table" then
+        for _, child in pairs(option.args) do
+            ForceFullWidthRecursive(child)
+        end
+    end
+end
+
 local options = {
     type = "group",
     args = {
@@ -47,6 +67,7 @@ local options = {
                     type = "range",
                     name = L["UI Scale"],
                     desc = L["Changes the size of the Portable window."],
+                    width = "full",
                     min = 0.75, max = 1.35, step = 0.05,
                     get = function() return me.db.profile.modernScale or 1 end,
                     set = function(_, v) me.db.profile.modernScale = v; Rebuild() end,
@@ -56,6 +77,7 @@ local options = {
                     type = "range",
                     name = L["Window width"],
                     desc = L["Set the preferred width of the Portable window. You can also drag the resize grip in the bottom-right corner."],
+                    width = "full",
                     min = 700, max = 1280, step = 10,
                     get = function() return me.db.profile.modernWidth or 980 end,
                     set = function(_, v) me.db.profile.modernWidth = v; Rebuild() end,
@@ -65,6 +87,7 @@ local options = {
                     type = "range",
                     name = L["Cards per row"],
                     desc = L["Changes how many destinations are displayed in each row."],
+                    width = "full",
                     min = 4, max = 6, step = 1,
                     get = function() return me.db.profile.modernColumns or 5 end,
                     set = function(_, v) me.db.profile.modernColumns = v; Rebuild() end,
@@ -74,6 +97,7 @@ local options = {
                     type = "toggle",
                     name = L["Show click hints"],
                     desc = L["Shows the left/right mouse action at the bottom of each destination card."],
+                    width = "full",
                     get = function() return me.db.profile.modernShowHints ~= false end,
                     set = function(_, v) me.db.profile.modernShowHints = v; Rebuild() end,
                 },
@@ -91,6 +115,7 @@ local options = {
                     type = "execute",
                     name = L["Open Spell Order"],
                     desc = L["Drag and drop destinations to change their order."],
+                    width = "full",
                     func = function() me:ShowReorderUI(strlower(UnitFactionGroup("player"))) end,
                 },
                 learning = {
@@ -98,6 +123,7 @@ local options = {
                     type = "toggle",
                     name = L["Learn frequently used order"],
                     desc = L["Automatically moves frequently used destinations toward the front."],
+                    width = "full",
                     get = function() return me.db.profile.learnOrder end,
                     set = function(_, v) me.db.profile.learnOrder = v; Rebuild() end,
                 },
@@ -105,6 +131,7 @@ local options = {
                     order = 4,
                     type = "execute",
                     name = L["Reset order"],
+                    width = "full",
                     confirm = true,
                     func = function()
                         me:Helper_ResetOrder("both")
@@ -126,6 +153,7 @@ local options = {
                     type = "toggle",
                     name = L["Close with Escape"],
                     desc = L["Allows the Portable window to be closed with the Escape key."],
+                    width = "full",
                     get = function() return me.db.profile.keyEscape end,
                     set = function(_, v) me.db.profile.keyEscape = v; me:Helper_EscapeToClose() end,
                 },
@@ -134,6 +162,7 @@ local options = {
                     type = "toggle",
                     name = L["Show Minimap Icon (Mage only)"],
                     desc = L["Shows the Portable minimap icon. Only visible for Mages."],
+                    width = "full",
                     get = function()
                         return not (me.db.profile.PortableMiniMapButton and me.db.profile.PortableMiniMapButton.hide)
                     end,
@@ -152,14 +181,21 @@ local options = {
     },
 }
 
+-- Make the hand-written Portable pages locale-safe before they are registered.
+ForceFullWidthRecursive(options)
+
 function me.Options:Initialize()
     options.args.profile = LibStub("AceDBOptions-3.0"):GetOptionsTable(me.db)
     options.args.profile.order = 4
     options.args.profile.name = L["Profiles"]
 
+    -- AceDBOptions creates this page dynamically, so apply the same rule here
+    -- as well. This prevents its copy/reset/profile labels from being clipped in
+    -- languages with longer text.
+    ForceFullWidthRecursive(options.args.profile)
+
     LibStub("AceConfig-3.0"):RegisterOptionsTable(myName, options)
 
-    local myTitle = me:GetAddOnInfo("Title")
     local ACD = LibStub("AceConfigDialog-3.0")
     me.Options.categoryIDs = me.Options.categoryIDs or {}
 

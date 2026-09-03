@@ -1,8 +1,8 @@
 ## Interface: 120100, 120007, 120005
 ## Title: |cffd6266cPortable|r
-## Notes: Modern mage travel hub for portals, teleports and the regular Hearthstone. Spell icons are loaded automatically from WoW.
+## Notes: Modern mage travel hub with automatic WoW travel discovery, self-learning map pins, destination visibility controls, and Hearthstone support.
 ## Author: BloodDragon2580
-## Version: 23.0
+## Version: 24.5
 ## SavedVariables: PortableDB, PortablePinsDB
 ## OptionalDeps: LibStub, CallbackHandler-1.0, AceGUI-3.0, AceDB-3.0, AceDBOptions-3.0, AceConfig-3.0, AceConsole-3.0
 ## IconTexture: Interface\AddOns\Portable\Media\Texture\logo
@@ -16,6 +16,7 @@ Language\deDE.lua
 Language\frFR.lua
 Language\zhCN.lua
 Language\ruRU.lua
+Language\TravelSettings.lua
 
 MapPins\MapPins.lua
 MapPins\Data.lua
@@ -28,5 +29,8 @@ Reorder.lua
 Broker.lua
 
 Main.lua
+TravelData.lua
 ModernUI.lua
+Visibility.lua
 Options.lua
+SettingsLayout.lua
