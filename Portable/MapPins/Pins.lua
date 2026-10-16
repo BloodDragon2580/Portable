@@ -178,9 +178,15 @@ function PortablePins:EnsurePinPoolRegistered()
         return false
     end
 
-    WorldMapFrame.pinPools = WorldMapFrame.pinPools or {}
+    -- Blizzard owns this state. Re-assigning pinPools, even to itself,
+    -- introduces taint on the WorldMapFrame field and can affect unrelated
+    -- Blizzard map pin click handlers.
+    local pinPools = WorldMapFrame.pinPools
+    if type(pinPools) ~= 'table' then
+        return false
+    end
 
-    if WorldMapFrame.pinPools[PIN_TEMPLATE] then
+    if pinPools[PIN_TEMPLATE] then
         return true
     end
 
@@ -216,7 +222,7 @@ function PortablePins:EnsurePinPoolRegistered()
     pinPool.resetFunc = resetPin
     pinPool.resetterFunc = resetPin
 
-    WorldMapFrame.pinPools[PIN_TEMPLATE] = pinPool
+    pinPools[PIN_TEMPLATE] = pinPool
 
     return true
 end

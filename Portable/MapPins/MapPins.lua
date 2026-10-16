@@ -30,41 +30,16 @@ end
 
 PortablePins.name = ADDON_NAME
 
-local function IsEnabled()
-    return PortablePinsDB.showPortals
-end
-
-local function ToggleEnabled()
-    PortablePinsDB.showPortals = not PortablePinsDB.showPortals
-    if PortablePins.Provider then
-        PortablePins.Provider:RefreshAllData()
-    end
-end
-
-local function InitHook()
-    if Menu and Menu.ModifyMenu then
-        Menu.ModifyMenu("MENU_WORLD_MAP_TRACKING", function(owner, rootDescription, contextData)
-            rootDescription:CreateDivider()
-            rootDescription:CreateTitle(L["PortablePins"])
-            rootDescription:CreateCheckbox(L["Mage Portals"], IsEnabled, ToggleEnabled)
-        end)
-        return
-    end
-
-    if WorldMapTrackingOptionsButtonMixin then
-        hooksecurefunc(WorldMapTrackingOptionsButtonMixin, "GenerateMenu", function(self, dropdown, rootDescription)
-            rootDescription:CreateCheckbox(L["Mage Portals"], IsEnabled, ToggleEnabled)
-        end)
-    end
-end
+-- WoW 12.1.5: Do not inject entries into Blizzard's World Map tracking
+-- dropdown. Menu.ModifyMenu can taint unrelated secure UI handlers (including
+-- Blizzard's protected CopyToClipboard). The Portal toggle is already
+-- available in Portable -> Travel & Map Pins.
 
 local function TryRegister()
     if not WorldMapFrame or not PortablePins.Provider then
         C_Timer.After(1, TryRegister)
         return
     end
-
-    InitHook()
 
     local panel = CreateFrame("Frame")
     panel.name = L["PortablePins"]
